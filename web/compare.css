@@ -1,0 +1,98 @@
+/* Case picker, comparison controls and the aligned map layers. */
+#compareBtn {border:1px solid #719197;color:#bdf2e6}
+#compareBtn[aria-pressed=true] {background:#dff1ee;color:#125855;border-color:#dff1ee}
+#examplesBtn,#caseBtn {
+  width:100%;justify-content:flex-start;color:#075e5c;background:#eaf5f2;
+  border:1px solid #c4e2db;padding:9px 12px;font-weight:600
+}
+#examplesBtn {margin-top:16px}
+#examplesBtn span,#caseBtn:after {font-size:20px;margin-left:auto;line-height:1}
+#caseBtn {white-space:normal;text-align:left;font-size:13px;line-height:1.45}
+#caseBtn:after {content:"⌄";padding-bottom:5px}
+#examplesBtn:hover,#caseBtn:hover {background:#d8efeb}
+#comparison {padding:21px 22px 14px;border-bottom:1px solid var(--line)}
+#comparison p {margin:9px 0;font-size:13px}
+#comparison .fine {color:var(--muted);font-size:12px;margin:5px 0 12px}
+#comparison .weatherBadge {font-size:12px;font-weight:600;color:#335364}
+#comparison #caseSource {margin-bottom:0}
+.scores {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scores div {background:#eff4f6;border-radius:8px;padding:9px 12px;font-size:12px;color:var(--muted)}
+.scores strong {color:var(--ink);font-size:23px;font-weight:650;display:block;letter-spacing:-.4px}
+#frameScore {color:var(--teal);font-weight:650}
+#scoreLine {display:block;width:100%;margin-top:5px;overflow:visible}
+#choiceList {display:grid;gap:9px}
+#choiceList button {
+  display:grid;grid-template-columns:1fr auto;gap:5px 12px;align-items:center;
+  text-align:left;border:1px solid var(--line);padding:13px 14px;
+  white-space:normal;line-height:1.4;color:var(--ink)
+}
+#choiceList button:hover,#choiceList button[aria-current=true] {border-color:var(--teal);background:#ebf6f4}
+#choiceList strong {font-size:14px}
+#choiceList small {color:var(--teal);font-size:12px;font-weight:600}
+#choiceList span {font-size:13px;font-weight:400;color:#486373;grid-column:1/-1}
+#choiceList .eventDetails {font-size:12px;color:#135f61;font-variant-numeric:tabular-nums}
+#choiceIntro {font-size:13px;color:var(--muted);margin-top:4px}
+#choiceStatus {font-size:13px;color:#86481f}
+#choiceStatus:empty {height:5px}
+.comparing #dataBtn,.comparing #citiesBtn,.comparing #examplesBtn,.comparing #tool,.comparing #placeSearch,
+.comparing #weatherSettings,.comparing .location,.comparing #chart {display:none}
+.comparing #sidebar {overflow-y:auto}
+.comparing #labels {cursor:crosshair}
+#map #emuLayer {z-index:2}
+#map.swipe #plume {clip-path:inset(0 calc(100% - var(--cut,50%)) 0 0)}
+#map.swipe #emuLayer {clip-path:inset(0 0 0 var(--cut,50%))}
+#map.panels #tiles,#map.panels #plume,#map.panels #emuLayer {width:50%}
+#map.panels #emuLayer {left:50%}
+#tilesTwin {display:none;position:absolute;inset:0 0 0 50%;opacity:0;pointer-events:none;z-index:1}
+#map.panels #tilesTwin {display:block}
+#map.panels:after {
+  content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;z-index:3;
+  background:white;box-shadow:0 0 5px #142e4173;pointer-events:none
+}
+#compareOverlay {position:absolute;inset:0;z-index:4;pointer-events:none}
+.sideName,#dragStatus {
+  position:absolute;top:76px;color:white;pointer-events:none;background:#163449ef;
+  font-weight:650;font-size:12px;letter-spacing:.2px;padding:6px 12px;
+  border:1px solid #ffffff82;border-radius:7px;box-shadow:0 1px 5px #13305433
+}
+.sideName.truth {left:18px}
+.sideName.estimate {right:74px;background:#006e67f5}
+#dragStatus {left:18px;z-index:5;max-width:calc(100% - 100px)}
+#divider {
+  position:absolute;top:0;bottom:0;left:var(--cut,50%);transform:translateX(-50%);
+  width:44px;cursor:ew-resize;pointer-events:auto;touch-action:none;padding:0
+}
+#divider:before {content:"";position:absolute;top:0;bottom:0;width:3px;background:white;box-shadow:0 0 6px #183143aa}
+#divider span {
+  z-index:1;width:42px;height:42px;border-radius:50%;border:2px solid white;display:grid;
+  place-items:center;background:#17394c;color:#fff;box-shadow:0 2px 8px #17394c66
+}
+#divider:hover,#divider:active {background:transparent}
+#divider:hover span,#divider:active span {background:var(--teal)}
+.panels #divider {display:none}
+.comparing #probe {white-space:pre-line;line-height:1.55}
+.comparing #progress {color:#285567;font-weight:550}
+#map.dragging #labels {cursor:grabbing}
+#map.dragging #chart,#map.dragging #warning {display:none}
+#map.dragging:not(.ready) #plume {opacity:0}
+@media (max-width:1099px) {
+  #layout {display:none}
+  #comparison {padding:16px 17px}
+}
+@media (max-width:820px) {
+  #dataBtn {display:none}
+}
+@media (max-width:720px) {
+  #compareBtn i {display:none}
+  .sideName,#dragStatus {top:62px;font-size:11px;padding:6px 8px}
+  .sideName.truth,#dragStatus {left:9px}
+  .sideName.estimate {right:61px}
+  #choiceList button {grid-template-columns:1fr}
+}
+@media (max-width:530px) {
+  #citiesBtn {font-size:0;padding:0 8px;gap:0}
+  #citiesBtn i {display:inline-flex}
+  .comparing #compareBtn {font-size:12px}
+  #comparison h3 {font-size:15px}
+  .brand svg {display:none}
+}

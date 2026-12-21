@@ -1,0 +1,40 @@
+{
+ "cases": [
+  {
+   "id": "santa_ana_2019_10",
+   "title": "Santa Ana winds, Oct 27-30, 2019 (Getty and Easy fire days)",
+   "note": "Held-out Santa Ana days and a source position never used in training.",
+   "tracer": "CH4_003",
+   "n_frames": 37,
+   "metrics": {
+    "pooled_r2": 0.8988124479892268,
+    "mass_ratio": 1.1671960353851318,
+    "median_frame_r2": 0.8962209975156361
+   }
+  },
+  {
+   "id": "winter_2019_01",
+   "title": "Winter stagnation, Jan 16-19, 2019",
+   "note": "Held-out test days and a source position never used in training.",
+   "tracer": "CH4_003",
+   "n_frames": 37,
+   "metrics": {
+    "pooled_r2": 0.9022590929231497,
+    "mass_ratio": 1.0639431476593018,
+    "median_frame_r2": 0.8913198783620812
+   }
+  },
+  {
+   "id": "summer_2019_07",
+   "title": "Summer sea breeze, Jul 16-19, 2019",
+   "note": "Held-out test days and a source position never used in training.",
+   "tracer": "CH4_003",
+   "n_frames": 37,
+   "metrics": {
+    "pooled_r2": 0.9468952181534469,
+    "mass_ratio": 0.8996095657348633,
+    "median_frame_r2": 0.9412234202865667
+   }
+  }
+ ]
+}

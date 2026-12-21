@@ -1,0 +1,44 @@
+{
+ "source": "Natural Earth (naturalearthdata.com), public domain",
+ "raster": {
+  "file": "ne2_relief.jpg",
+  "product": "NE2_HR_LC_SR_W_DR 1:10m (Natural Earth II with shaded relief, water and drainages)",
+  "projection": "Web Mercator rows; camera bounds [x_lon_west, y_top, x_lon_east, y_bottom] with y = -mercator(lat) in degrees",
+  "bounds": [
+   -123.0,
+   -41.77437215711691,
+   -112.5,
+   -32.051740719527395
+  ],
+  "lonlat_box": [
+   -123.0,
+   30.5,
+   -112.5,
+   38.5
+  ],
+  "width": 630,
+  "height": 583
+ },
+ "vectors": {
+  "file": "ne_vectors.json",
+  "scale": "1:10m",
+  "layers": [
+   "coastline",
+   "lakes",
+   "rivers",
+   "rivers_na",
+   "states",
+   "roads",
+   "urban",
+   "places"
+  ],
+  "simplify_deg": {
+   "coastline": 0.002,
+   "lakes": 0.002,
+   "rivers": 0.003,
+   "states": 0.002,
+   "roads": 0.003,
+   "urban": 0.003
+  }
+ }
+}

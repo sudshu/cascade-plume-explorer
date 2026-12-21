@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#122f41">
+  <meta name="apple-mobile-web-app-title" content="Plume Explorer">
+  <title>Cascade Plume Explorer · Southern California</title>
+  <meta name="author" content="Sudhanshu Pandey, Jet Propulsion Laboratory, California Institute of Technology">
+  <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
+  <link rel="stylesheet" href="web/style.css">
+  <link rel="stylesheet" href="web/compare.css">
+  <link rel="stylesheet" href="web/static.css">
+  <link rel="modulepreload" href="web/app.mjs">
+  <script type="module" src="web/boot.mjs"></script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="42" height="36" viewBox="0 0 42 36" fill="none" aria-hidden="true">
+      <circle cx="6" cy="29" r="4.5" fill="#ffb446"/>
+      <g stroke-linecap="round" stroke-width="3.3">
+        <path d="M5 19C8 4 21 16 25 4" stroke="#ffb446"/>
+        <path d="M11 21C18 11 29 24 35 7" stroke="#fcf9ef"/>
+        <path d="M15 27C22 23 33 31 40 16" stroke="#8fd8cc"/>
+      </g>
+    </svg>
+    <h1>Cascade Plume Explorer</h1>
+  </div>
+  <span class="region">Southern California <b>·</b> 3 km</span>
+  <nav>
+    <button id="dataBtn" title="Weather downloads and offline use"><span class="dot"></span><span id="connection">Weather</span><span class="offlineLabel">Offline<span> use</span></span></button>
+    <button id="compareBtn" aria-pressed="false" title="Compare with WRF-Chem"><i data-icon="compare"></i><span id="compareLabel">Compare</span></button>
+    <button id="citiesBtn" aria-label="Communities"><i data-icon="city"></i>Communities</button>
+    <button id="aboutBtn" aria-label="About the model"><i data-icon="info"></i><span>About</span></button>
+    <button id="tourBtn" aria-label="Introduction and tour" title="Introduction and tour"><i data-icon="help"></i><span>Tour</span></button>
+  </nav>
+</header>
+<main>
+  <button id="shade" aria-label="Close settings" hidden></button>
+  <aside id="sidebar" aria-label="Scenario settings">
+    <div class="panelHeading"><h2 id="panelTitle">Scenario</h2><button id="closeSetup" class="square" aria-label="Close settings"><i data-icon="x"></i></button></div>
+    <div id="comparison" hidden>
+      <h3>Compare with WRF-Chem</h3>
+      <button id="caseBtn" title="Choose another comparison"></button>
+      <p id="caseNote"></p>
+      <p class="weatherBadge">WRF weather, as in training</p>
+      <div class="scores">
+        <div>Pooled R²<strong id="pooled"></strong></div>
+        <div>Mass ratio<strong id="mass"></strong></div>
+      </div>
+      <p class="fine">Mass ratio = emulator / WRF-Chem</p>
+      <div class="line"><strong>Frame R²</strong><output id="frameScore"></output></div>
+      <svg id="scoreLine" viewBox="0 0 270 83" role="img" aria-label="Frame R squared across the comparison"></svg>
+      <p class="fine" id="caseSource"></p>
+      <p class="fine" id="sharedScale"></p>
+    </div>
+    <form id="config">
+      <button id="examplesBtn" type="button"><i data-icon="examples"></i>Examples<span aria-hidden="true">›</span></button>
+      <section>
+        <h3>Release</h3>
+        <div class="switch release" id="release" role="group" aria-label="Release type">
+          <button type="button" data-value="smoke" aria-pressed="true"><i data-icon="smoke"></i>Smoke PM₂.₅</button>
+          <button type="button" data-value="methane" aria-pressed="false"><i data-icon="gas"></i>Methane</button>
+          <button type="button" id="coChoice" data-value="co" aria-pressed="false">LA basin CO</button>
+        </div>
+        <div id="pointRelease">
+          <label class="line" for="rate">Emission rate <span class="unitInput"><input id="rate" type="number" min="0.0001" max="100000" step="any" value="1" inputmode="decimal" required><span>t/h</span></span></label>
+          <label for="preset" class="subtle">Illustrative presets</label>
+          <select id="preset" aria-label="Illustrative emission rate"></select>
+        </div>
+        <div id="basinPanel" hidden>
+          <p id="basinSummary"></p>
+          <label class="line" for="inventoryScale">Inventory scale <span class="unitInput"><input id="inventoryScale" type="number" min="0" step="any" value="100" inputmode="decimal" required disabled><span>%</span></span></label>
+          <p class="subtle">100% uses the annual mean. Pin a point to see added CO.</p>
+          <div id="basinCases" aria-label="Ready-made cases"></div>
+        </div>
+      </section>
+      <section id="weatherSettings">
+        <h3>Weather</h3>
+        <div id="weatherMode" class="switch" role="group" aria-label="Weather mode">
+          <button type="button" data-value="hindcast" aria-pressed="true">Past event</button>
+          <button type="button" data-value="forecast" aria-pressed="false">Forecast</button>
+        </div>
+        <div id="cycle" role="status" hidden></div>
+        <label for="date" class="dateLabel">Start in California</label>
+        <div class="pair">
+          <input id="date" type="date" min="2016-09-02" required>
+          <select id="hour" aria-label="Start hour in California" required></select>
+        </div>
+        <div class="subtle utc" id="startUTC"></div>
+        <div class="line"><span>Duration</span>
+          <select id="forecastDuration" aria-label="Forecast duration" hidden></select>
+          <div class="switch compact" id="duration" role="group" aria-label="Duration">
+            <button type="button" data-value="48" aria-pressed="true">48 h</button>
+            <button type="button" data-value="72" aria-pressed="false">72 h</button>
+          </div>
+        </div>
+        <div class="line"><span>Frame interval</span>
+          <div class="switch compact" id="interval" role="group" aria-label="Frame interval">
+            <button type="button" data-value="1" aria-pressed="true">1 h</button>
+            <button type="button" data-value="2" aria-pressed="false">2 h</button>
+          </div>
+        </div>
+        <button id="coverage" type="button" class="textBtn">Checking saved weather…</button>
+      </section>
+      <section class="location" id="locationPanel">
+        <div id="pointLocation">
+          <h3>Steady source</h3>
+          <div id="coordinates">Tap the map to set a source.</div>
+          <p class="subtle">Drag the marker to preview a new source. Release to run the full window.</p>
+        </div>
+        <button id="run" type="submit" class="primary" disabled><i data-icon="run"></i><span class="spinner" aria-hidden="true"></span><span id="runLabel">Run tracer</span></button>
+        <button id="offlineBtn" type="button" class="textBtn">Weather &amp; offline use <span aria-hidden="true">›</span></button>
+      </section>
+    </form>
+  </aside>
+  <div class="workspace">
+    <div id="map" aria-busy="true" role="region" aria-label="Interactive map of Southern California">
+      <canvas id="relief"></canvas>
+      <div id="tiles" aria-hidden="true"></div>
+      <div id="tilesTwin" aria-hidden="true"></div>
+      <canvas id="plume"></canvas>
+      <canvas id="emuLayer" hidden></canvas>
+      <canvas id="labels" aria-label="Tap to move the source or pin a location"></canvas>
+      <div id="compareOverlay" hidden>
+        <span class="sideName truth">WRF-Chem</span>
+        <span class="sideName estimate">Emulator</span>
+        <button id="divider" role="slider" aria-label="WRF-Chem share of map" aria-valuemin="2" aria-valuemax="98" aria-valuenow="50" title="Drag to compare">
+          <span aria-hidden="true"><i data-icon="swipe"></i></span>
+        </button>
+      </div>
+      <div class="tools">
+        <button id="setup" class="floating" aria-labelledby="setupText"><i data-icon="settings"></i><span id="setupText">Scenario</span></button>
+        <div id="placeSearch" role="search" aria-label="Map places">
+          <button id="searchBtn" class="square floating" aria-label="Search places" aria-expanded="false" aria-controls="searchBox"><i data-icon="search"></i></button>
+          <div id="searchBox" class="floating">
+            <i data-icon="search"></i>
+            <input id="placeInput" type="search" placeholder="Search places or lat, lon" aria-label="Search places or lat, lon"
+              autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+              role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="placeOptions">
+            <button id="searchClose" class="square" aria-label="Close search"><i data-icon="x"></i></button>
+          </div>
+          <div id="placeMenu" class="floating" hidden>
+            <div id="placeStatus" role="status"></div>
+            <div id="placeOptions" role="listbox" aria-label="Places"></div>
+          </div>
+        </div>
+        <div id="tool" class="floating switch" role="group" aria-label="Map tool">
+          <button id="setSource" data-value="source" title="Set source" aria-pressed="true"><i data-icon="target"></i>Set source</button>
+          <button data-value="pin" title="Pin point" aria-pressed="false"><i data-icon="pin"></i>Pin point</button>
+        </div>
+        <div id="layout" class="floating switch" role="group" aria-label="Comparison layout" hidden>
+          <button data-value="swipe" aria-pressed="true">Swipe</button>
+          <button data-value="panels" aria-pressed="false">Side by side</button>
+        </div>
+        <button id="wind" aria-label="10 m wind arrows" class="floating" aria-pressed="false"><i data-icon="wind"></i><span>10 m wind</span></button>
+        <button id="plumeToggle" class="floating" aria-label="Plume" aria-pressed="true" title="Show or hide the plume (H)" aria-keyshortcuts="H"><i id="plumeIcon" data-icon="eye"></i><span>Plume</span></button>
+        <select id="basemap" class="floating" aria-label="Basemap" title="Basemap"><option>Basemap</option></select>
+      </div>
+      <span id="placeMarker" aria-hidden="true" hidden></span>
+      <section id="placePopup" class="floating" aria-labelledby="placeName" hidden>
+        <div class="line">
+          <strong id="placeName"></strong>
+          <button id="placeClose" class="square" aria-label="Close place"><i data-icon="x"></i></button>
+        </div>
+        <p id="placeOutside" hidden>Outside the model window</p>
+        <div id="placeActions">
+          <button id="placeSource" class="primary">Set source here</button>
+          <button id="placePin">Pin here</button>
+        </div>
+      </section>
+      <div id="warning" class="notice" role="status" hidden>Outside the tested source area. Accuracy is unknown.</div>
+      <div id="message" class="notice" role="alert" hidden></div>
+      <div class="zooms">
+        <div class="floating">
+          <button id="zoomIn" class="square" aria-label="Zoom in"><i data-icon="plus"></i></button>
+          <button id="zoomOut" class="square" aria-label="Zoom out"><i data-icon="minus"></i></button>
+        </div>
+        <button id="fit" class="square floating" title="Fit model domain" aria-label="Fit model domain"><i data-icon="expand"></i></button>
+        <button id="home" class="square floating" title="Center on source" aria-label="Center on source"><i data-icon="target"></i></button>
+      </div>
+      <div id="dragStatus" role="status" hidden></div>
+      <div id="probe" hidden></div>
+      <div class="mapKey">
+        <div><span class="dash"></span>Tested source area</div>
+        <div id="distance"></div>
+      </div>
+      <div id="legend" class="floating" hidden>
+        <div id="plumeHidden" class="line" hidden>Plume hidden<button id="showPlume">Show</button></div>
+        <div id="legendContents">
+          <div class="line">
+            <strong id="quantity"></strong>
+            <label id="aqiLabel"><input id="aqi" type="checkbox">AQI categories</label>
+          </div>
+          <div class="scaleOptions">
+            <label class="scaleOption"><input id="continuous" type="checkbox">Continuous</label>
+            <label class="scaleOption"><input id="smooth" type="checkbox">Smooth cells</label>
+            <button id="scaleButton" aria-controls="scalePanel" aria-expanded="false"><i data-icon="scale"></i>Scale</button>
+          </div>
+          <div id="scalePanel" hidden>
+            <div class="line">
+              <label for="opacity">Opacity</label>
+              <input id="opacity" type="range" min="20" max="100" step="5" value="100">
+              <output id="opacityValue" for="opacity">100%</output>
+            </div>
+            <div id="scaleSettings">
+              <div class="line">
+                <strong>Limits</strong>
+                <div class="switch" id="limits" role="group" aria-label="Limits">
+                  <button data-value="auto" aria-pressed="true">Auto</button>
+                  <button data-value="custom" aria-pressed="false">Custom</button>
+                </div>
+                <button id="scaleReset" class="textBtn">Reset</button>
+              </div>
+              <div class="pair" id="scaleInputs" hidden>
+                <label>Min · <span id="minUnit"></span>
+                  <input id="scaleMin" type="number" min="0" step="any" inputmode="decimal" aria-describedby="scaleError">
+                </label>
+                <label>Max · <span id="maxUnit"></span>
+                  <input id="scaleMax" type="number" min="0" step="any" inputmode="decimal" aria-describedby="scaleError">
+                </label>
+              </div>
+              <div class="line">
+                <strong>Spacing</strong>
+                <div class="switch" id="spacing" role="group" aria-label="Spacing">
+                  <button data-value="log" aria-pressed="true">Log</button>
+                  <button data-value="linear" aria-pressed="false">Linear</button>
+                </div>
+              </div>
+              <div id="scaleError" role="status"></div>
+            </div>
+          </div>
+          <div id="steps"></div>
+          <div id="ticks"></div>
+          <div id="scaleNote">Hourly, this source only</div>
+        </div>
+      </div>
+      <div id="credit" hidden></div>
+      <section id="chart" class="floating" hidden>
+        <div class="line"><strong id="pointName"></strong><button id="unpin" class="square" aria-label="Remove pin"><i data-icon="x"></i></button></div>
+        <div class="line"><span id="pointNow"></span><label class="threshold">Threshold <input type="number" id="limit" min="0" step="any" inputmode="decimal" value="1"></label></div>
+        <svg viewBox="0 0 320 94" id="trace" role="img" aria-label="Surface enhancement over the selected window"></svg>
+        <div class="stats"><div>Arrival<strong id="arrival"></strong></div><div>Peak<strong id="peak"></strong></div><div>Time above<strong id="above"></strong></div></div>
+        <small id="seriesNote"></small>
+      </section>
+    </div>
+    <div id="loading" class="startup">
+      <div id="loadPanel" class="floating">
+        <div class="loadHeading">
+          <img class="loadMark" src="favicon.svg" alt="" width="36" height="36">
+          <span class="spinner" aria-hidden="true"></span>
+          <strong id="loadTitle" role="status" aria-live="polite">Loading the map…</strong>
+        </div>
+        <div aria-live="polite">
+          <ul id="loadList" hidden>
+            <li id="loadWeather"></li>
+            <li id="loadModel"></li>
+            <li id="loadFirst"></li>
+          </ul>
+          <p id="loadReason" hidden></p>
+          <p id="loadSlow" hidden>Still working. A slow network can take a minute.</p>
+        </div>
+        <div id="loadMeter" role="progressbar" aria-labelledby="loadTitle"><span id="loadFill"></span></div>
+        <button id="cancelRun" type="button" hidden>Cancel</button>
+        <div id="loadActions" hidden>
+          <button id="loadRetry" class="primary">Try again</button>
+          <button id="loadDismiss" hidden>Dismiss</button>
+        </div>
+      </div>
+    </div>
+    <footer>
+      <div class="statusLine">
+        <span id="stage" role="status">Loading the local grid…</span>
+        <span id="progress"></span>
+      </div>
+      <div class="controls">
+        <button id="play" class="play" aria-label="Play" disabled><i data-icon="play"></i></button>
+        <button id="prev" class="square" aria-label="Previous frame" disabled><i data-icon="prev"></i></button>
+        <button id="next" class="square" aria-label="Next frame" disabled><i data-icon="next"></i></button>
+        <div class="clock"><strong id="local">California time</strong><span id="utc">UTC</span>
+          <span id="origin" hidden></span></div>
+        <div class="timeline">
+          <input type="range" step="any" id="scrub" min="0" max="48" value="0" aria-label="Frame" disabled>
+          <div id="gapBand" hidden></div>
+          <div id="forecastBand" hidden></div>
+          <div id="timeTicks"></div>
+          <div id="buffering" role="status" hidden>
+            <span class="spinner" aria-hidden="true"></span>Buffering…
+            <span id="bufferSlow" hidden>Still working. A slow network can take a minute.</span>
+          </div>
+        </div>
+        <label class="motion">Motion
+          <select id="motion" aria-label="Playback interpolation">
+            <option value="off" selected>Off</option><option value="fade">Fade</option><option value="wind">Wind</option>
+          </select>
+        </label>
+        <select id="speed" aria-label="Playback speed">
+          <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+          <option value="2">2×</option><option value="4">4×</option>
+        </select>
+        <button id="loop" class="square" aria-label="Loop playback" title="Loop playback" aria-pressed="true"><i data-icon="loop"></i></button>
+      </div>
+    </footer>
+  </div>
+</main>
+<dialog id="details" aria-labelledby="title">
+  <div class="dialogHead"><h2 id="title"></h2><button id="dismiss" class="square" aria-label="Close"><i data-icon="x"></i></button></div>
+  <article id="choices" hidden>
+    <p id="choiceIntro"></p>
+    <div id="choiceList"></div>
+    <p id="choiceStatus" role="status"></p>
+  </article>
+  <article id="about" hidden>
+    <p class="authorCredit">Created by <strong>Sudhanshu Pandey</strong>, Jet Propulsion Laboratory, California Institute of Technology. Contact: <a href="mailto:sudhanshu.pandey@jpl.nasa.gov">sudhanshu.pandey@jpl.nasa.gov</a></p>
+    <p>Cascade Plume Explorer estimates the extra surface concentration from steady emissions as the weather changes. The source was already on before the first frame. The start time selects the weather.</p>
+    <p>The emulator learned from WRF-Chem simulations at 3 km, including Los Angeles, Denver and Atlanta. Here it uses HRRR analyses and, in Forecast mode, forecast weather after the latest available analysis. Each prediction uses 15 weather hours at two-hour intervals. The newest forecast start may be earlier than the current hour when analyses are still arriving.</p>
+    <p>By default, playback shows the hourly or two-hourly model frames. Choose Wind to interpolate along the 10 m wind away from the steady source. Near the source, the frames blend in place.</p>
+    <p>Fade blends frames in place. Off shows only model frames. Smooth cells blends nearby cell values on the map. Pause to see the nearest model time. Point readings and statistics always use the model frames.</p>
+    <h3>LA basin CO</h3>
+    <p>We add the nonnegative plumes from grouped sources, weighted by their 2022 annual mean emissions. Dots mark the release cells. <span id="basinMethod"></span> Only EDGAR cells centered in the tested area contribute, about <span id="basinShare">38%</span> of the CO emissions in the model window. Compared with running every emitting 3 km cell separately, the grouped map scored R² 0.97 to 0.99 on nine sample hours; single sites differed by up to 26%, most in downtown Los Angeles during Santa Ana winds.</p>
+    <p>CascadeNet learned transport from 3 km WRF-Chem simulations and uses HRRR weather here. The map shows added CO in ppb. It excludes background CO, rush-hour changes and chemistry. These research estimates cannot establish measured air quality or provide an official forecast.</p>
+    <p class="subtle">Emissions: EDGAR v8.1 (European Commission, Joint Research Centre), 2022, CC BY 4.0.</p>
+    <h3>Other maps</h3>
+    <p>Compare uses precomputed WRF-Chem and emulator fields with identical WRF weather and a fixed, held-out source. The scores describe the original unit-tracer fields. Release settings rescale the maps and point readings. The fire examples use approximate locations and illustrative steady emissions, without modeling ignition or fire growth.</p>
+    <p>The orange line under the timeline marks frames driven by forecast weather. The lead time counts hours since HRRR issued that forecast. Purple marks flag frames whose 28-hour histories use a filled analysis. Each missing analysis needs a published hour on both sides within two hours. The app interpolates linearly between them.</p>
+    <h3>In this browser</h3>
+    <p>The three CO cases load precomputed fields. For single sources, the browser downloads weather tiles for the whole Southern California grid and computes the plume locally. Changing the source does not send its coordinates to a model server.</p>
+    <p>External requests go to <b>hrrrzarr.s3.amazonaws.com</b> for HRRR, <b>cdn.jsdelivr.net</b> for ONNX Runtime Web, <b>basemap.nationalmap.gov</b> for USGS maps and imagery, and <b>gibs.earthdata.nasa.gov</b> for NASA imagery. Natural Earth and terrain ship with the site. This app uses no analytics, cookies or trackers.</p>
+    <p id="runtimeInfo" class="subtle"></p>
+    <p>Place search works offline. Names come from USGS GNIS and Natural Earth. Site coordinates come from Wikipedia, Global Energy Monitor, California Beaches and Mapcarta (© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> and GeoNames). Some venues share a complex. Selecting a source or pin uses the nearest 3 km cell.</p>
+    <p id="performance"></p>
+    <p id="displayRate" class="subtle">Play for two seconds to measure the display rate.</p>
+    <p id="lastPreview" class="subtle" hidden></p>
+    <h3>Held-out tests with WRF weather</h3>
+    <p>These scores compare predictions with WRF-Chem. They do not measure agreement with observations or skill with HRRR weather.</p>
+    <table><thead><tr><th>Test</th><th>Pooled R²</th><th>Mass ratio</th></tr></thead><tbody id="skill"></tbody></table>
+    <p class="subtle">Mass ratio is modeled total mass divided by WRF total mass.</p>
+    <h3>Where to use caution</h3>
+    <p>A passive tracer starts at the surface. There is no plume rise, chemistry or deposition. Real fires loft smoke. Treat near-fire surface values as upper bounds. The model does not predict timing aloft.</p>
+    <p>The solid outline marks the model domain. The dashed line encloses the training lattice and basin test region. Only selected sources were tested. Accuracy elsewhere is unknown. Basin tests used land below 900 m.</p>
+    <p>On June–August afternoons, southern basin stations can get only 30–40% of the WRF signal for sources 24–96 km north. The emulator mixes elevated nighttime air down about two hours early.</p>
+    <p>PM₂.₅ assumes 288.15 K and local surface pressure. Methane is a mixing ratio enhancement. Both use a nominal 9 km² cell. Negative estimates display as zero. Rates are metric tons per hour.</p>
+    <p>AQI colors use the 2024 EPA PM₂.₅ breakpoints as a visual guide for hourly contributions from this source alone. They are not an official AQI or total exposure. Background pollution is excluded. Use this research demo for exploration only.</p>
+    <p>Arrival is the first sampled time above the selected threshold. Time above uses linear interpolation between samples. A value at the start can reflect earlier emissions.</p>
+  </article>
+  <article id="data" hidden>
+    <section class="offlineGroup">
+      <h3>App files</h3>
+      <p id="shellStatus"></p>
+      <button id="save" class="primary">Save for offline use</button>
+      <p>About 60 MB for the model, runtime and maps, plus up to 26 MB for the CO cases. Save point-source weather separately below.</p>
+      <button id="saveCases" class="secondary">Save Compare cases · 70 MB</button>
+    </section>
+    <div id="storageNote" role="status"></div>
+    <section class="offlineGroup">
+      <h3>Downloaded weather</h3>
+      <p id="cacheSize"></p>
+      <p id="storageWarning" role="alert"></p>
+      <button id="keep" class="secondary" disabled>Keep this run’s weather offline</button>
+      <p id="keepHint"></p>
+      <button id="download" class="secondary">Download the next 48 h forecast for offline use</button>
+      <p>About 47 MB for one HRRR cycle, plus 29 analysis hours for the history. Replay starts at issue time.</p>
+      <h3>Saved periods</h3>
+      <div id="savedPeriods"></div>
+      <p>Choose a period to rerun it with the current source, rate and tracer. Browsers may evict stored files. Reopen this link offline before field use.</p>
+      <details><summary>Cached analyses · UTC</summary><ul id="ranges"></ul></details>
+      <button id="clear" class="textBtn">Clear downloaded weather</button>
+    </section>
+    <section class="offlineGroup">
+      <h3>HRRR archive</h3>
+      <p>Analyses start in September 2016. The first frame needs 15 weather hours over 28 hours. A 72-hour run needs 101 hours at an hourly interval or 51 hours at a two-hour interval. Downloads are cached automatically.</p>
+      <button class="secondary" id="example">Use the January 2019 example</button>
+    </section>
+  </article>
+  <article id="cities" hidden>
+    <p id="cityNote"></p>
+    <label class="threshold">Arrival threshold <input type="number" id="cityLimit" min="0" step="any" inputmode="decimal" value="1"><span id="cityUnit"></span></label>
+    <p class="subtle">Select a city to pin its center. Arrival is the first sample above the threshold. Times are in California.</p>
+    <table><thead><tr><th>Community</th><th>Arrival</th><th>Peak</th><th>Peak time</th></tr></thead><tbody id="ranking"></tbody></table>
+  </article>
+</dialog>
+<noscript>Enable JavaScript to explore the local plume model.</noscript>
+</body>
+</html>

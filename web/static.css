@@ -1,0 +1,64 @@
+#tiles,#tilesTwin {overflow:hidden}
+#tiles img,#tilesTwin img {position:absolute;display:block;pointer-events:none}
+#connection::after {content:" ·";color:#8eb8bb}
+.offlineLabel {font-weight:650;color:#bdf2e6}
+#offlineBtn {width:100%;justify-content:center;font-size:13px;margin-top:8px}
+#gapBand {position:absolute;top:0;height:5px;left:6px;right:6px;pointer-events:none}
+#gapBand span {position:absolute;width:4px;height:5px;border-radius:1px;background:#894280;transform:translateX(-50%)}
+#about {overflow-wrap:anywhere}
+#about h3 {margin-bottom:0}
+#data {padding-top:0}
+.offlineGroup {padding:16px 0;border-bottom:1px solid var(--line)}
+.offlineGroup:last-child {border-bottom:none;padding-bottom:0}
+.offlineGroup h3 {margin:0 0 10px}
+.offlineGroup p {margin:7px 0 12px;font-size:13px;color:var(--muted)}
+.offlineGroup button {white-space:normal}
+.offlineGroup .secondary,#savedPeriods button {border:1px solid #a5c8c6;background:#eff8f5;color:#095954;
+  text-align:left;width:100%;font-size:13px;padding:9px 10px}
+#cacheSize {color:var(--ink);font-weight:600}
+#savedPeriods {display:grid;gap:7px;font-size:13px;color:var(--muted)}
+#savedPeriods button {justify-content:space-between;background:#fff}
+#savedPeriods button:after {content:'›';font-size:19px}
+#storageNote:not(:empty) {position:sticky;top:67px;padding:10px;background:#e6f5ee;
+  color:#075e5c;font-size:13px;font-weight:600;border-radius:6px}
+#storageWarning:empty {display:none}
+#storageWarning,#clear {color:#943b1a}
+#ranges {max-height:155px;overflow:auto;font-size:12px}
+#data summary {cursor:pointer;color:var(--teal);font-size:13px;font-weight:600}
+#progress {font-variant-numeric:tabular-nums}
+@media (max-width:1050px) {
+  #connection {display:none}
+}
+@media (max-width:820px) {
+  body:not(.comparing) #dataBtn {display:inline-flex}
+  #dataBtn .dot,.offlineLabel span {display:none}
+}
+@media (max-width:585px) {
+  .brand svg {display:none}
+  #citiesBtn {font-size:0;padding:0 7px;gap:0}
+  #citiesBtn i {display:inline-flex}
+  #dataBtn {padding-inline:4px}
+}
+@media (max-width:380px) {
+  h1 {font-size:16px}
+  nav button {padding-inline:4px}
+  #map #legend strong {font-size:11px}
+}
+@media (max-width:345px) {
+  body:not(.comparing) #dataBtn {display:none}
+}
+
+@media (min-width:961px) and (min-height:811px) and (max-height:958px) {
+  form section {padding:14px 0}
+  h3 {margin-bottom:10px}
+  form .line,.dateLabel {margin-top:9px}
+  #examplesBtn {margin-top:12px}
+  .location p {margin-bottom:10px}
+}
+@media (max-width:720px) and (pointer:coarse) {
+  .mapKey {bottom:185px}
+}
+@media (max-width:430px) {
+  #basemap,#basemap.daily {padding-inline:4px;font-size:11px}
+  .comparing #progress {max-width:53%}
+}
