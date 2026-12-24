@@ -42,6 +42,7 @@ export function syncBasin(map,release) {
   map.basin=co ? map.info.basin : null;
   $('basinPanel').hidden=$('inventoryScale').disabled=!co;
   $('pointLocation').hidden=$('pointRelease').hidden=$('rate').disabled=co;
+  $('predictionSettings').hidden=co;
   $('setSource').hidden=$('placeSource').hidden=co;
   $('locationPanel').hidden=$('weatherSettings').hidden=!!map.basin?.ready;
   $('labels').setAttribute('aria-label',co ? 'Tap to pin a location' : 'Tap to move the source or pin a location');

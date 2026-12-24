@@ -40,12 +40,15 @@ export function listExamples(info, choose) {
 
 let generation=0;
 export async function listCases(grid,current,choose) {
+  // Without a picker callback, return the same indexed choices without touching the dialog.
+  const choices=caseIndex().then(rows=>rows.map(item=>({...item,load:()=>loadCase(item.id,grid)})));
+  if (!choose) return choices;
   const id=++generation;
   $('choiceIntro').textContent='Held-out days and source CH4_003. Both maps use the same WRF weather. The mass ratio is emulator / WRF-Chem.';
   $('choiceList').replaceChildren();
   $('choiceStatus').textContent='Reading cases…';
   try {
-    const cases=await caseIndex();
+    const cases=await choices;
     if (generation!==id || !$('details').open) return;
     $('choiceStatus').textContent=cases.length ? '' : 'No comparison cases stored.';
     for (const item of cases) {
@@ -57,7 +60,7 @@ export async function listCases(grid,current,choose) {
         const token=++generation;
         $('choiceStatus').textContent='Loading both fields…';
         try {
-          const data=await loadCase(item.id,grid);
+          const data=await item.load();
           if (generation!==token || !$('details').open || $('choices').hidden) return;
           $('details').close();
           choose(data);
@@ -79,7 +82,9 @@ export function fillCase({meta,source}) {
   $('mass').textContent=m.mass_ratio.toFixed(2);
   $('caseSource').textContent=meta.tracer+' · '+coordinates(source)+' · steady source';
   $('stage').textContent=meta.title.split(',')[0]+' · WRF weather · '+meta.frame_step_h+' h';
-  $('performance').textContent='Precomputed comparison with WRF weather. Scores use the original unit source.';
+  $('performance').textContent='Precomputed comparison with WRF weather. '+
+    (meta.predictions===2 ? 'The emulator map averages two predictions. ' : '')+
+    'Scores use the original unit source.';
 }
 
 export function drawScore(meta,index) {

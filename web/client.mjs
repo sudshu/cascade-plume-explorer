@@ -3,7 +3,7 @@ import {decodeGrid,HOUR} from './science.mjs';
 import {nearest,contains} from './geo.mjs';
 import {Archive,RunWeather,frameHours,latestStart,check} from './hrrr.mjs';
 import {readTransform} from './zarr.mjs';
-import {assembler,N} from './field.mjs';
+import {assembler,averageInPlace,N,turnInputs} from './field.mjs';
 import {openWeatherCache} from './cache.mjs';
 import {Engine} from './engine.mjs';
 import {loadFile} from './loading.mjs';
@@ -77,6 +77,8 @@ export function sourceAt(grid,domain,hgt,{lat,lon}) {
   return {index,j,i,lat:grid.lat[index],lon:grid.lon[index],tested:lattice||basin};
 }
 
+const defaultPredictions=engine=>engine.label==='WebGPU' ? 2 : 1;
+
 // One promise for background preparation, overlapping runs and subsequent runs.
 // Keep the downloaded bytes available if only runtime initialization failed.
 export function prepareModel() {
@@ -86,7 +88,7 @@ export function prepareModel() {
       reportModel({stage:'download',loaded,total}));
     reportModel({stage:'runtime'});
     await engine.open(modelBytes);
-    reportModel({stage:'ready'});
+    reportModel({stage:'ready',predictions:defaultPredictions(engine)});
     return engine;
   })().catch(e=>{
     modelPromise=null;
@@ -102,22 +104,39 @@ function enqueue(job) {
   return done;
 }
 
-async function predict(state,t,assemble,signal) {
-  return enqueue(async()=>{
+async function predict(state,t,assemble,predictions,signal) {
+  function checkpoint() {
     check(state.controller.signal);
     check(signal);
-    const start=performance.now(), inputs=assemble(t);
-    const assembly=performance.now()-start;
-    const {y,ms}=await state.engine.run(inputs);
-    check(state.controller.signal);
-    check(signal);
-    const [u,v,psfc]=state.context.weather.get(t);
-    const {cycle,cutoff}=state.context.run;
-    const forecast=cycle!=null && t>cutoff;
-    return {rows:N,cols:N,y,u,v,psfc,time:t*HOUR,ms,assembly,
-      origin:forecast?'forecast':'analysis',lead:forecast?t-cycle:null,
-      gaps:state.context.gaps(t).map(iso)};
+  }
+  let inputs,assembly;
+  let {y,ms}=await enqueue(()=>{
+    checkpoint();
+    const start=performance.now();
+    inputs=assemble(t);
+    assembly=performance.now()-start;
+    return state.engine.run(inputs);
   });
+  checkpoint();
+  if (predictions===2) {
+    // Enqueue only after the first pass so a pending drag preview goes first.
+    const turned=await enqueue(()=>{
+      checkpoint();
+      const start=performance.now();
+      const rotated=turnInputs(model,inputs);
+      assembly+=performance.now()-start;
+      return state.engine.run(rotated);
+    });
+    checkpoint();
+    averageInPlace(y,turned.y);
+    ms+=turned.ms;
+  }
+  const [u,v,psfc]=state.context.weather.get(t);
+  const {cycle,cutoff}=state.context.run;
+  const forecast=cycle!=null && t>cutoff;
+  return {rows:N,cols:N,y,u,v,psfc,time:t*HOUR,ms,assembly,
+    origin:forecast?'forecast':'analysis',lead:forecast?t-cycle:null,
+    gaps:state.context.gaps(t).map(iso)};
 }
 
 export function validate(scenario,now=Date.now()) {
@@ -165,6 +184,7 @@ export function submit(scenario,onStart,onProgress,onFrame,onError) {
       return;
     }
     const run=validate(scenario);
+    state.predictions=scenario.predictions;
     state.source=sourceAt(grid,data.domain,transform.hgt,scenario);
     onStart({source:state.source,id:state.id});
     let chunks=0;
@@ -173,7 +193,7 @@ export function submit(scenario,onStart,onProgress,onFrame,onError) {
       const {context,frames,engine}=state;
       onProgress({stage,seconds:(performance.now()-started)/1000,done:frames.length,
         loaded:context.weather.size,needed:context.needed.length,origins:{...context.origins},
-        chunks,device:engine?.label,...extra});
+        chunks,device:engine?.label,predictions:state.predictions,...extra});
     };
     const ctx=state.context=new RunWeather(archive,run,signal,event=>{
       if (event.chunks) chunks=event.chunks;
@@ -189,6 +209,8 @@ export function submit(scenario,onStart,onProgress,onFrame,onError) {
     // Load the model while the first 15 analyses are in flight. From then
     // on, keep a small ordered queue so the network can work during inference.
     [state.engine]=await Promise.all([prepareModel(),loadFirst()]);
+    check(signal);
+    state.predictions??=defaultPredictions(state.engine);
     const assemble=assembler(model,transform,ctx.weather,state.source.index);
     const ready=[];
     for (const [k,t] of times.entries()) {
@@ -197,7 +219,7 @@ export function submit(scenario,onStart,onProgress,onFrame,onError) {
         if (failure) throw failure;
       }
       progress('predicting');
-      const pending=predict(state,t,assemble);
+      const pending=predict(state,t,assemble,state.predictions);
       for (let i=k+1;i<=Math.min(times.length-1,k+5);i++) {
         ready[i]??=ctx.frame(times[i]).catch(error=>error);
       }
@@ -226,7 +248,7 @@ export function preview(point,time,id,signal) {
   if (!state?.engine || state.id!==id || !state.frames.some(f=>f.time===time))
     throw Error('Choose a ready frame.');
   const source=sourceAt(grid,data.domain,transform.hgt,point);
-  return predict(state,time/HOUR,assembler(model,transform,state.context.weather,source.index),signal);
+  return predict(state,time/HOUR,assembler(model,transform,state.context.weather,source.index),1,signal);
 }
 
 export function frameStats(frame) {
@@ -248,7 +270,7 @@ export function debug(release) {
       const {source,scenario,context,engine,frames}=current;
       const {saved,...settings}=scenario;
       const {type,rate}=release();
-      return {...settings,type,rate_t_h:rate,source:{...source},row:source.j,col:source.i,
+      return {...settings,predictions:current.predictions,type,rate_t_h:rate,source:{...source},row:source.j,col:source.i,
         cadence:'train2h',device:engine?.label,frames:frames.length,
         analysis_through:context.run.cutoff==null?null:iso(context.run.cutoff),
         filled_utc:[...context.filled.keys()].map(iso),

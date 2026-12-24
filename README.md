@@ -10,7 +10,7 @@ Created by Sudhanshu Pandey, Jet Propulsion Laboratory, California Institute of 
 
 1. **Pick a place and time.** Click the map to place a source, then choose a past date or the latest weather forecast.
 2. **Watch it spread.** CascadeNet, a neural network trained on 3 km simulations from WRF-Chem, a physics-based atmospheric model, maps the plume hour by hour using NOAA's HRRR weather.
-3. **Check it against physics.** Compare shows the emulator beside the full WRF-Chem simulation on three test days.
+3. **Check it against physics.** Compare shows the emulator beside the full WRF-Chem simulation for three 72-hour test periods.
 
 Everything runs in your browser. The page downloads only the HRRR weather it needs, straight from NOAA's public archive on AWS (about 1 MB per hour of weather), and runs the model on your device. Source locations are never sent to a server. The first visit downloads about 60 MB, including the 35 MB model.
 

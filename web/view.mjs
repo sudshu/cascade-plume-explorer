@@ -1,6 +1,6 @@
 /** Presentation components that use decoded frames and California time. */
 import {bufferedFraction} from './playback.mjs';
-import {formatValue, series, shortTime, units, localTime, utcTime, HOUR} from './science.mjs';
+import {noiseMask, formatValue, series, shortTime, units, localTime, utcTime, HOUR} from './science.mjs';
 
 export const byId = id => document.getElementById(id);
 const icons = {
@@ -64,8 +64,9 @@ export function updateClock(active, position, frame, smooth) {
   return t;
 }
 
-export function timeline(frames, index, active, playing) {
+export function timeline(frames, index, active, playing, release) {
   const {total,start,step,forecastFrom} = active;
+  byId('hotSpot').hidden = !active.hotSpots?.[index]?.[release.type];
   const slider = byId('scrub');
   slider.step = playing ? 'any' : '1';
   slider.max = total - 1;
@@ -110,6 +111,7 @@ export function drawChart(point, frames, index, release, threshold, total) {
   const {values,arrival,peak,peakTime,above} = series(frames,point.index,release,threshold);
   byId('pointName').textContent = point.name || coordinates(point);
   byId('pointNow').textContent = formatValue(values[index])+' '+units[release.type];
+  byId('pointNoise').hidden = !noiseMask(frames[index],release)?.[point.index];
   byId('arrival').textContent = shortTime(arrival);
   byId('peak').textContent = formatValue(peak);
   byId('above').textContent = above.toFixed(1)+' h';
@@ -138,6 +140,7 @@ export function drawCities(cities, frames, release, threshold, total, pin) {
     : 'Start a run to see community estimates.';
   const ranking = byId('ranking');
   ranking.replaceChildren();
+  byId('cityNoise').hidden = true;
   if (!frames.length) return;
   const entries = cities.map(city => ({city,...series(frames,city.index,release,threshold)}));
   entries.sort((a,b) => b.peak-a.peak || a.city.name.localeCompare(b.city.name));
@@ -148,7 +151,10 @@ export function drawCities(cities, frames, release, threshold, total, pin) {
     choose.onclick = () => pin(city);
     row.insertCell().append(choose);
     row.insertCell().textContent = shortTime(arrival);
-    row.insertCell().textContent = formatValue(peak);
+    const peakFrame = frames.find(frame => frame.time === peakTime);
+    const below = noiseMask(peakFrame,release)?.[city.index];
+    row.insertCell().textContent = formatValue(peak)+(below ? ' *' : '');
+    if (below) byId('cityNoise').hidden = false;
     row.insertCell().textContent = peak > 0 ? shortTime(peakTime) : '—';
   }
 }

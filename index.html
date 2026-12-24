@@ -105,6 +105,15 @@
             <button type="button" data-value="2" aria-pressed="false">2 h</button>
           </div>
         </div>
+        <div id="predictionSettings">
+          <div class="line"><span>Average two predictions</span>
+            <div class="switch compact" id="predictions" role="group" aria-label="Average two predictions" aria-describedby="predictionHint">
+              <button type="button" data-value="1" aria-pressed="true">Off</button>
+              <button type="button" data-value="2" aria-pressed="false">On</button>
+            </div>
+          </div>
+          <p class="subtle" id="predictionHint">Fewer false patches. Takes about twice as long.</p>
+        </div>
         <button id="coverage" type="button" class="textBtn">Checking saved weather…</button>
       </section>
       <section class="location" id="locationPanel">
@@ -192,6 +201,7 @@
       <div id="legend" class="floating" hidden>
         <div id="plumeHidden" class="line" hidden>Plume hidden<button id="showPlume">Show</button></div>
         <div id="legendContents">
+          <div id="hotSpot" role="status" hidden>Check this hour: the model puts high levels more than 60 km from the source. WRF-Chem goes this high in fewer than 1 in 1,000 hours of its Los Angeles tests.</div>
           <div class="line">
             <strong id="quantity"></strong>
             <label id="aqiLabel"><input id="aqi" type="checkbox">AQI categories</label>
@@ -207,6 +217,7 @@
               <input id="opacity" type="range" min="20" max="100" step="5" value="100">
               <output id="opacityValue" for="opacity">100%</output>
             </div>
+            <label id="hideNoiseLabel" class="scaleOption"><input id="hideNoise" type="checkbox" checked>Hide model noise (values below a fixed small level, and tiny faint specks)</label>
             <div id="scaleSettings">
               <div class="line">
                 <strong>Limits</strong>
@@ -243,6 +254,7 @@
       <section id="chart" class="floating" hidden>
         <div class="line"><strong id="pointName"></strong><button id="unpin" class="square" aria-label="Remove pin"><i data-icon="x"></i></button></div>
         <div class="line"><span id="pointNow"></span><label class="threshold">Threshold <input type="number" id="limit" min="0" step="any" inputmode="decimal" value="1"></label></div>
+        <small id="pointNoise" hidden>Below the model's reliable range</small>
         <svg viewBox="0 0 320 94" id="trace" role="img" aria-label="Surface enhancement over the selected window"></svg>
         <div class="stats"><div>Arrival<strong id="arrival"></strong></div><div>Peak<strong id="peak"></strong></div><div>Time above<strong id="above"></strong></div></div>
         <small id="seriesNote"></small>
@@ -320,6 +332,8 @@
     <p>The emulator learned from WRF-Chem simulations at 3 km, including Los Angeles, Denver and Atlanta. Here it uses HRRR analyses and, in Forecast mode, forecast weather after the latest available analysis. Each prediction uses 15 weather hours at two-hour intervals. The newest forecast start may be earlier than the current hour when analyses are still arriving.</p>
     <p>By default, playback shows the hourly or two-hourly model frames. Choose Wind to interpolate along the 10 m wind away from the steady source. Near the source, the frames blend in place.</p>
     <p>Fade blends frames in place. Off shows only model frames. Smooth cells blends nearby cell values on the map. Pause to see the nearest model time. Point readings and statistics always use the model frames.</p>
+    <p>The emulator's smallest values, below about 0.2 µg/m³ of smoke or 0.35 ppb of methane per t/h released, are noise (checked against WRF-Chem), so the map leaves them out. It also leaves out tiny faint specks: separate patches under 45 km² that stay below about 0.5 µg/m³ of smoke or 0.7 ppb of methane per t/h. Most are noise too, though about 30% of their area is real plume. Turn both off under Scale.</p>
+    <p>With Average two predictions on, the model runs twice for each hour: once on the scene as it is and once on the scene turned by 180°, then turned back. The app shows the average. Many false patches appear in only one of the two, so about 30% fewer remain. Drag previews and LA basin CO use one prediction. The WRF-Chem comparison cases use the average.</p>
     <h3>LA basin CO</h3>
     <p>We add the nonnegative plumes from grouped sources, weighted by their 2022 annual mean emissions. Dots mark the release cells. <span id="basinMethod"></span> Only EDGAR cells centered in the tested area contribute, about <span id="basinShare">38%</span> of the CO emissions in the model window. Compared with running every emitting 3 km cell separately, the grouped map scored R² 0.97 to 0.99 on nine sample hours; single sites differed by up to 26%, most in downtown Los Angeles during Santa Ana winds.</p>
     <p>CascadeNet learned transport from 3 km WRF-Chem simulations and uses HRRR weather here. The map shows added CO in ppb. It excludes background CO, rush-hour changes and chemistry. These research estimates cannot establish measured air quality or provide an official forecast.</p>
@@ -378,6 +392,7 @@
   </article>
   <article id="cities" hidden>
     <p id="cityNote"></p>
+    <p id="cityNoise" class="subtle" hidden>* Below the model's reliable range at the time of the peak.</p>
     <label class="threshold">Arrival threshold <input type="number" id="cityLimit" min="0" step="any" inputmode="decimal" value="1"><span id="cityUnit"></span></label>
     <p class="subtle">Select a city to pin its center. Arrival is the first sample above the threshold. Times are in California.</p>
     <table><thead><tr><th>Community</th><th>Arrival</th><th>Peak</th><th>Peak time</th></tr></thead><tbody id="ranking"></tbody></table>

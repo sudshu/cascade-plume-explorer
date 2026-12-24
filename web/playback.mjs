@@ -1,5 +1,5 @@
 /** Display-only sampling. The source frames, weather and statistics stay untouched. */
-import {valueAt} from './science.mjs';
+import {noiseMask, valueAt} from './science.mjs';
 import {clamp} from './geo.mjs';
 
 function sample(field, x, y, cols, rows) {
@@ -55,14 +55,18 @@ export function blendFields(a, b, tau, method='wind', out, source=null) {
 /** Cache endpoints and reuse one interpolation buffer during animation. */
 export class DisplayFields {
   get(frame, release) {
-    if (this.rate !== release.rate || this.type !== release.type) {
+    if (this.rate !== release.rate || this.type !== release.type || this.hideNoise !== release.hideNoise) {
       this.rate = release.rate;
       this.type = release.type;
+      this.hideNoise = release.hideNoise;
       this.converted = new WeakMap();
     }
     if (!this.converted.has(frame)) {
-      const field = new Float32Array(frame.y.length);
-      for (let i=0; i<field.length; i++) field[i] = valueAt(frame,i,release);
+      // Mask each endpoint separately, before Fade or Wind can sample it.
+      const field = new Float32Array(frame.y.length), noise = noiseMask(frame,release);
+      for (let i=0; i<field.length; i++) {
+        if (!noise?.[i]) field[i] = valueAt(frame,i,release);
+      }
       this.converted.set(frame, {...frame,field});
     }
     return this.converted.get(frame);

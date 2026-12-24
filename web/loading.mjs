@@ -232,7 +232,7 @@ export class Loading {
     }
     $('bufferSlow').hidden=!this.waiting || idleMs<STALL_MS;
     const layer=$('loading');
-    $('cancelRun').hidden=!state?.basin || !this.running;
+    $('cancelRun').hidden=!(state?.basin || state?.cancelable) || !this.running;
     layer.hidden=!view || !!error && this.dismissed===error;
     const pill=view?.pill || phase==='prefetch';
     $('map').setAttribute('aria-busy',String(!!view && !error && !pill));

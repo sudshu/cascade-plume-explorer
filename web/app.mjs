@@ -11,7 +11,7 @@ import {ScaleControls,plumeShortcut} from './scale.mjs';
 import {installSearch} from './search.mjs';
 import {installTour} from './tour.mjs';
 import {WeatherForm} from './weather.mjs';
-import {submitRun} from './scenario.mjs';
+import {predictionSwitch,submitRun} from './scenario.mjs';
 import {DragPreview} from './preview.mjs';
 import {comparisonControls,drawScore,fillCase,listCases,listExamples} from './compare.mjs';
 import {south, clamp, nearest} from './geo.mjs';
@@ -28,7 +28,7 @@ const otherFields = new DisplayFields();
 const continuous = preference('scale','stepped') === 'continuous';
 const release = {type:'smoke',rate:1,aqi:false,continuous,smooth:continuous};
 const fields = new DisplayFields();
-let legend, search;
+let legend, search, predictions;
 let pointRate=1, pointThreshold=1, basinThreshold=100;
 let position = 0, phase = 0, lastTick, motion = $('motion').value;
 let drawStart, drawn = 0;
@@ -121,7 +121,8 @@ function showProgress() {
   $('progress').textContent=counts.filter(Boolean).join(' · ');
   if (ready) {
     const mean=frames.reduce((n,f)=>n+f.ms,0)/ready;
-    $('performance').textContent=device+' · '+mean.toFixed(0)+' ms per inference on average. '+
+    $('performance').textContent=device+' · '+(e.predictions===2 ? 'Two predictions averaged · ' : '')+
+      mean.toFixed(0)+' ms per frame on average. '+
       e.seconds.toFixed(1)+' s including weather and model loading.';
   }
 }
@@ -143,13 +144,13 @@ function samples() {
 
 function clocks() {
   if (!active) return;
-  timeline(frames,index,active,playing);
+  timeline(frames,index,active,playing,release);
   updateClock(active,position,frames[index],playing && motion !== 'off');
 }
 
 function draw(modelChanged=true) {
   if (!active) return;
-  if (modelChanged) timeline(frames,index,active,playing);
+  if (modelChanged) timeline(frames,index,active,playing,release);
   const frame = frames[index];
   const time = updateClock(active,position,frame,playing && motion !== 'off');
   const source=sourceCell();
@@ -227,7 +228,8 @@ function run(autoplay,readyCase=null) {
   frames = [];
   index = position = phase = 0;
   scale = null;
-  active = {start,step,hours,total:hours/step+1,mode,basin,readyCase,source:basin ? null : selection,frames,saved:weather.saved,cycle:weather.status?.cycle_utc};
+  active = {start,step,hours,total:hours/step+1,mode,basin,readyCase,source:basin ? null : selection,frames,
+    saved:weather.saved,cycle:weather.status?.cycle_utc,predictions:predictions.choice};
   map.source = active.source;
   map.drawFront();
   map.tip.hidden = true;
@@ -244,6 +246,7 @@ function run(autoplay,readyCase=null) {
   loading.run(state);
   submitRun(state,map.grid,refreshWeather,event=>{
     if (event==='error') refreshWeather();
+    if (event==='predicting' && !state.basin) predictions.setDefault(state.latest.predictions);
     if (active!==state) return;
     if (event==='source') updateSource(state.source);
     if (event==='plan') clocks();
@@ -512,7 +515,7 @@ function onSwitch(id, change) {
 }
 
 function bind() {
-  legend=new ScaleControls(release,()=>rescale(true),map);
+  legend=new ScaleControls(release,rescale,map);
   search=installSearch(map);
   setComparison=comparisonControls(map);
   map.onDrag=onDrag;
@@ -537,6 +540,9 @@ function bind() {
   onSwitch('weatherMode', mode => weather.setMode(mode));
   onSwitch('duration', value => { weather.pastHours = +value; weather.check(); });
   onSwitch('interval', value => weather.setStep(+value));
+  predictions=predictionSwitch(onSwitch,navigator.gpu ? 2 : 1,()=>{
+    if (active && !active.basin && !active.error && !compare) run(true);
+  });
   onSwitch('tool', mode => { map.mode = map.basin ? 'pin' : mode; });
   $('aqi').onchange = () => { release.aqi = $('aqi').checked; rescale(); };
   $('continuous').checked = $('smooth').checked = release.continuous;
@@ -662,7 +668,10 @@ async function initialize() {
     ' · WASM thread limit '+threadCount(new URLSearchParams(location.search).get('threads')==='1'?1:8)+'.';
   window.plumeDebug=api.debug(()=>explorer?.release || release);
   const [{info:metadata,grid},terrain]=await Promise.all([
-    api.initialize(isolation,loading.download,loading.modelProgress),
+    api.initialize(isolation,loading.download,event=>{
+      loading.modelProgress(event);
+      if (event.stage==='ready') predictions.setDefault(event.predictions);
+    }),
     loadTerrain('assets/terrain.png',loading.download)
   ]);
   info = metadata;

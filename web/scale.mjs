@@ -1,5 +1,5 @@
 /** Legend edits affect map presentation only. Keep drafts separate from valid limits. */
-import {aqiBands,scaleError,scalePosition,units} from './science.mjs';
+import {aqiBands,displayNoiseFloor,scaleError,scalePosition,units} from './science.mjs';
 import {preference,remember,scalePreference,saveScale} from './preferences.mjs';
 import {byId as $,icon,selectSwitch} from './view.mjs';
 
@@ -21,6 +21,13 @@ export class ScaleControls {
     $('opacity').oninput=()=>{
       this.opacity($('opacity').valueAsNumber);
       remember('opacity',$('opacity').value);
+    };
+    // Like opacity, this applies across point-source types and both Compare maps.
+    release.hideNoise=$('hideNoise').checked=preference('hideNoise','true')!=='false';
+    $('hideNoise').onchange=()=>{
+      release.hideNoise=$('hideNoise').checked;
+      remember('hideNoise',release.hideNoise);
+      this.redraw();
     };
     this.resize=new ResizeObserver(()=>this.ticks());
     this.resize.observe($('ticks'));
@@ -86,6 +93,7 @@ export class ScaleControls {
       type==='smoke' ? 'Surface PM₂.₅' : 'Methane enhancement';
     $('quantity').textContent=label+' · '+units[type];
     $('aqiLabel').hidden=type!=='smoke';
+    $('hideNoiseLabel').hidden=type==='co';
     $('continuous').disabled=!!aqi;
     $('continuous').checked=!!continuous;
     $('steps').classList.toggle('continuous',!!continuous);
@@ -101,12 +109,19 @@ export class ScaleControls {
     if (comparing) $('sharedScale').textContent=aqi ? 'Both maps use the same AQI thresholds.'
       : custom ? 'Both maps use your custom limits.' : 'The first WRF-Chem frame sets the scale for both maps.';
     const cadence=step===2 ? '2 h samples' : 'Hourly';
-    const note=aqi ? 'Fixed EPA breakpoints · Below 0.1 hidden · Not an official AQI'
+    const noise=displayNoiseFloor(this.release);
+    const noiseNote='Not drawn below about '+tickLabel(Number(noise.toPrecision(2)))+
+      ' '+units[type]+' for this source, nor tiny faint specks (model noise)';
+    // When the noise cutoff sits above the legend's own lower limit, it is the
+    // only cutoff a reader sees, so name just that one.
+    const noiseCuts=noise>(aqi ? .1 : clear ? scale.clear : levels[0]);
+    const low=noiseCuts ? noiseNote : aqi ? 'Below 0.1 hidden'
       : continuous && (spacing==='log' || clear) ? 'Fades out below '+floor : 'Below '+floor+' transparent';
+    const note=aqi ? 'Fixed EPA breakpoints · '+low+' · Not an official AQI' : low;
     $('scaleNote').textContent=type==='co'
       ? Math.round(100*this.map.info.basin.share)+'% of CO emissions in the model window · '+
         Number((100*rate).toPrecision(6))+'% inventory · '+cadence+' · '+note
-      : rate+' t/h · '+cadence+', this source only · '+note;
+      : rate+' t/h · '+cadence+', this source only · '+note+(noise && !noiseCuts ? '\n'+noiseNote : '');
     this.sync(scale);
     this.ticks();
   }
@@ -149,7 +164,7 @@ export class ScaleControls {
     if (!this.show()) return;
     this.saved[this.type]={...this.draft};
     saveScale(this.type,this.settings);
-    this.redraw();
+    this.redraw(true); // Only the colors changed. Keep the point readouts.
   }
 }
 

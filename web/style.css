@@ -80,6 +80,8 @@ label.subtle {display:block;margin:11px 0 5px}
 .utc {margin:5px 0 0}
 .compact {width:144px}
 .compact button {min-height:34px}
+#predictions {width:98px;flex-shrink:0}
+#predictionHint {margin-top:5px}
 .textBtn {color:var(--teal);padding:0;font-size:12px;min-height:32px;margin:7px 0 -7px;white-space:normal;text-align:left;justify-content:start}
 #coverage.missing {color:#995012}
 #coordinates {font-size:14px;font-weight:600}
@@ -241,13 +243,16 @@ label.subtle {display:block;margin:11px 0 5px}
 #scaleError:empty {display:none}
 #ticks.numeric {display:block;height:15px}
 #ticks.numeric span {position:absolute}
-#scaleNote {font-size:11px;margin-top:5px}
+#scaleNote {font-size:11px;margin-top:5px;white-space:pre-line}
+#hotSpot {background:#fff0cc;color:#6b3904;font-size:12px;padding:7px 10px;border-radius:6px;margin:3px 0 6px}
+#map.dragging #hotSpot {display:none}
 #credit {bottom:0;right:0;font-size:10px;background:#ffffffbd;padding:1px 5px}
 #credit a {color:inherit}
 #chart {top:78px;left:18px;width:min(355px,calc(100% - 36px));padding:10px 15px 12px;max-height:calc(100% - 92px);overflow:auto}
 #warning:not([hidden])~#chart {top:126px;max-height:calc(100% - 140px)}
 #pointName {font-size:15px;overflow-wrap:anywhere}
 #pointNow {font-size:16px;font-weight:600;color:var(--teal)}
+#pointNoise {display:block;color:#86481f;font-size:12px}
 #unpin {margin:-7px -8px -4px 0}
 .threshold {font-size:12px;gap:6px;color:var(--muted)}
 .threshold input[type=number] {width:66px;height:34px;padding:0 5px;text-align:right;color:var(--ink)}

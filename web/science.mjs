@@ -1,5 +1,6 @@
 /** Browser-independent data, units, scales and temporal statistics. */
 export const HOUR = 3_600_000;
+export const NOISE_FLOOR_Y = 0.05;
 export const units = {smoke: 'µg/m³', methane: 'ppb', co: 'ppb'};
 export const presets = {
   smoke: [[1, 'Prescribed burn'], [30, 'Large wildfire day']],
@@ -59,9 +60,83 @@ export function scaleError({min,max,spacing}) {
   return '';
 }
 
+const hidesNoise = release => release.type !== 'co' && release.hideNoise !== false;
+
+// A separate patch smaller than 45 km2 (cells are 9 km2) that never reaches
+// twice the cutoff is usually noise too: about 70% of that area lies outside
+// WRF-Chem's plume. Over 5,400 held-out hours, hiding these patches leaves 3.0
+// an hour instead of 7.4 (WRF-Chem has 3.2 counted the same way) and removes
+// 0.05% of the emulator's smoke.
+const SPECK_CELLS = 5, SPECK_PEAK_Y = 2*NOISE_FLOOR_Y;
+const noiseMasks = new WeakMap();
+
+/** 1 for each cell the map leaves out as model noise, or null when it draws
+ * them all. The map and the readout notes share it. It depends only on the
+ * unscaled unit-source samples, so each frame is searched once. */
+export function noiseMask(frame, release) {
+  if (!hidesNoise(release)) return null;
+  let mask = noiseMasks.get(frame);
+  if (mask) return mask;
+  const {y, cols} = frame, open = 2;
+  mask = Uint8Array.from(y, v => v < NOISE_FLOOR_Y ? 1 : open);
+  for (let k = 0; k < mask.length; ++k) {
+    if (mask[k] !== open) continue;
+    const patch = [k];
+    let peak = 0;
+    mask[k] = 0;
+    for (const cell of patch) { // Grows as neighbors join, corners included.
+      peak = Math.max(peak, y[cell]);
+      const col = cell % cols;
+      for (let row = cell-col-cols; row <= cell-col+cols; row += cols) {
+        for (let i = Math.max(col-1,0); i <= Math.min(col+1,cols-1); ++i) {
+          if (mask[row+i] !== open) continue;
+          mask[row+i] = 0;
+          patch.push(row+i);
+        }
+      }
+    }
+    if (patch.length < SPECK_CELLS && peak < SPECK_PEAK_Y) for (const cell of patch) mask[cell] = 1;
+  }
+  noiseMasks.set(frame, mask);
+  return mask;
+}
+
+// Standard pressure gives the legend a single approximate smoke threshold.
+const referenceCell = {y:[NOISE_FLOOR_Y], psfc:[101325]};
+export function displayNoiseFloor(release) {
+  return hidesNoise(release) ? valueAt(referenceCell, 0, release) : 0;
+}
+
+// A point run can switch units without rerunning. In a ratio to the source,
+// the emission rate and conversion constants cancel, but smoke pressure varies.
+// In WRF-Chem's Los Angeles test runs the largest value beyond 60 km exceeds a
+// quarter of the source cell's in fewer than 1 in 1,000 hours (99.9th percentile
+// 0.17-0.25); the emulator on the same WRF weather never went above 0.18.
+export const HOT_SPOT_RATIO = 0.25;
+export function farFieldHotSpots({cols, y, psfc}, {i, j}) {
+  const source = j * cols + i;
+  const limit = y[source] * HOT_SPOT_RATIO;
+  const flags = {smoke:false, methane:false};
+  if (!(limit > 0)) return flags;
+  const smokeLimit = y[source] * psfc[source] * HOT_SPOT_RATIO;
+  for (let k = 0; k < y.length; ++k) {
+    const methane = y[k] > limit, smoke = smokeLimit > 0 && y[k] * psfc[k] > smokeLimit;
+    if (!methane && !smoke) continue;
+    const dx = k % cols - i, dy = Math.floor(k / cols) - j;
+    if (dx*dx + dy*dy <= (60/3)**2) continue;
+    flags.methane ||= methane;
+    flags.smoke ||= smoke;
+    if (flags.methane && flags.smoke) break;
+  }
+  return flags;
+}
+
 function autoLevels(first, release) {
   let peak = 0;
-  for (let i = 0; i < first.y.length; ++i) peak = Math.max(peak, valueAt(first, i, release));
+  for (let i = 0; i < first.y.length; ++i) {
+    const value = valueAt(first, i, release);
+    if (value > peak) peak = value;
+  }
   const nice = i => [1, 2, 5][(i % 3 + 3) % 3] * 10 ** Math.floor(i / 3);
   let top = Math.floor(Math.log10(peak || 1)) * 3;
   while (nice(top + 1) <= peak) top++;
@@ -140,7 +215,13 @@ export function makeScale(first, release, settings={}) {
   if (custom) levels = scaleLevels(settings.min,settings.max,spacing);
   else {
     levels = release.type==='co' ? [1,2,5,10,20,50,100,200,500,1000] : autoLevels(first,release);
-    if (spacing === 'linear') levels = scaleLevels(0,levels.at(-1),spacing);
+    const floor = displayNoiseFloor(release), top = levels.at(-1);
+    if (floor > levels[0] && floor < top) {
+      // Auto starts with consecutive 1–2–5 thresholds. Round down before
+      // rebuilding the steps so a short range still has enough colors.
+      const min = levels.findLast(level => level <= floor);
+      levels = scaleLevels(min,top,spacing);
+    } else if (spacing === 'linear') levels = scaleLevels(0,top,spacing);
   }
   const colors = release.continuous || levels.length === palette.length ? palette :
     levels.map((_,i) => '#'+interpolate(i/(levels.length-1)).map(c=>c.toString(16).padStart(2,'0')).join(''));

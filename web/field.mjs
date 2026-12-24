@@ -94,6 +94,34 @@ function normalize(dst,channel,a,mean,scale) {
   for (let i=0; i<P; i++) dst[offset+i]=f32(a[i]-mean)/scale;
 }
 
+/** Turn each map 180 degrees without changing lag or channel order.
+ * Negate the physical winds by accounting for each channel's normalization. */
+export function turnInputs({normalization:s},inputs) {
+  function turn(seq,names,means,stds) {
+    const out=new Float32Array(seq.length);
+    for (let base=0;base<seq.length;base+=P) {
+      const c=(base/P)%names.length;
+      const wind=['U10','V10','U500','V500'].includes(names[c]);
+      const offset=wind ? f32(2*means[c]/stds[c]) : 0;
+      for (let k=0;k<P;k++) {
+        const x=seq[base+P-1-k];
+        out[base+k]=wind ? -x-offset : x;
+      }
+    }
+    return out;
+  }
+  return {
+    x_seq:turn(inputs.x_seq,s.input_channel_names,s.x_mean,s.x_std),
+    aux_seq:turn(inputs.aux_seq,s.aux_input_channel_names,s.aux_x_mean,s.aux_x_std),
+    source_map_effective:inputs.source_map_effective.slice().reverse()
+  };
+}
+
+/** Turn the second signed plume back and average into the first. */
+export function averageInPlace(y,turned) {
+  for (let k=0;k<P;k++) y[k]=(y[k]+turned[P-1-k])/2;
+}
+
 export function assembler(meta,grid,weather,src) {
   if (!Number.isInteger(src) || src<0 || src>=P) throw Error('Source outside grid');
   const stats=meta.normalization, cache=new Map(), source=new Float32Array(P);
