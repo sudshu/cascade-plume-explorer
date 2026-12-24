@@ -32,11 +32,11 @@ function patch(a,x,y) {
 
 // The two frozen specs share the base, terrain and path geometry. Ages are hours.
 // The near prior includes the 0–10 h paths, the far prior includes 0–24 h paths.
-function puffPair({cellMeters,specs},met,hgt,src,t,dt) {
+export function puffSteps({cellMeters,specs},met,src,t,dt=2) {
   const [near,far]=specs;
   const sx=src%N, sy=Math.floor(src/N);
   const [u,v]=met.get(t);
-  const base=new Float64Array(P), short=new Float64Array(P), long=new Float64Array(P);
+  const steps=[];
   const seconds=dt*3600;
   for (let step=-1; step<=far.trail_hours/dt; step++) {
     const isBase=step<0, age=step*dt;
@@ -62,7 +62,15 @@ function puffPair({cellMeters,specs},met,hgt,src,t,dt) {
     const b=Math.exp(-age/far.trail_decay_hours);
     // Coordinates and Gaussian exponents use NumPy's float32 array arithmetic.
     // Trajectories, exponentials and accumulated weights stay in double precision.
-    const cx=f32(x), cy=f32(y);
+    steps.push({isBase,cx:f32(x),cy:f32(y),ux,uy,down,cross,shift,a,b});
+  }
+  return steps;
+}
+
+export function puffPair(meta,met,hgt,src,t,dt=2) {
+  const {specs}=meta;
+  const base=new Float64Array(P), short=new Float64Array(P), long=new Float64Array(P);
+  for (const {isBase,cx,cy,ux,uy,down,cross,shift,a,b} of puffSteps(meta,met,src,t,dt)) {
     for (let i=0; i<P; i++) {
       const dx=f32(i%N-cx), dy=f32(Math.floor(i/N)-cy);
       const along=f32(f32(dx*ux)+f32(dy*uy));

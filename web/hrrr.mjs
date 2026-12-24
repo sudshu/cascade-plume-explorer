@@ -4,7 +4,11 @@ import {ladder} from './field.mjs';
 import {FIELDS,TILES,decodeChunk,cropTile,newCrops,regrid} from './zarr.mjs';
 import {analysisKey,forecastKey} from './cache.mjs';
 
-const bucket='https://hrrrzarr.s3.amazonaws.com/sfc/';
+// Four names of the same public bucket. An hour of weather is 24 small tiles, a
+// run needs up to 101 hours and a browser opens only six connections per name.
+export const mirrors=['https://hrrrzarr.s3.amazonaws.com/','https://hrrrzarr.s3.us-west-1.amazonaws.com/',
+  'https://s3.us-west-1.amazonaws.com/hrrrzarr/','https://hrrrzarr.s3.dualstack.us-west-1.amazonaws.com/'];
+const bucket=mirrors[0]+'sfc/';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const stamp=t=>utcTime(t*HOUR);
 const utcNow=()=>Math.floor(Date.now()/HOUR);
@@ -16,8 +20,9 @@ export function zarrURL(t,fcst,field,key) {
   return bucket+[date,group,field,field,key].join('/');
 }
 
+/** At most `width` jobs at once. Each gets a slot number that no other running job has. */
 export class Queue {
-  constructor(width=6) {this.width=width;this.running=0;this.tasks=[];}
+  constructor(width=6*mirrors.length) {this.free=Array.from({length:width},(_,k)=>k);this.tasks=[];}
   schedule(job) {
     return new Promise((resolve,reject)=>{
       this.tasks.push({job,resolve,reject});
@@ -25,12 +30,58 @@ export class Queue {
     });
   }
   drain() {
-    while (this.running<this.width && this.tasks.length) {
-      const {job,resolve,reject}=this.tasks.shift();
-      this.running++;
-      Promise.resolve().then(job).then(resolve,reject).finally(()=>{this.running--;this.drain();});
+    while (this.free.length && this.tasks.length) {
+      const {job,resolve,reject}=this.tasks.shift(), slot=this.free.shift();
+      Promise.resolve(slot).then(job).then(resolve,reject).finally(()=>{this.free.push(slot);this.drain();});
     }
   }
+}
+
+// How long to wait for a tile to start arriving: five times the usual wait.
+function usualWait() {
+  const waits=[];
+  return {
+    add(ms) {waits.push(ms);if (waits.length>40) waits.shift();},
+    limit() {
+      if (waits.length<10) return 4000;
+      return Math.min(8000,Math.max(1200,5*[...waits].sort((a,b)=>a-b)[waits.length>>1]));
+    }
+  };
+}
+
+/** Fetch through the name that belongs to a queue slot. Now and then the archive leaves
+ * one request unanswered for many seconds. Ask again under another name, once, and use
+ * whichever answers first. A slow but arriving tile is never requested twice. */
+export function mirrored({load=(...args)=>globalThis.fetch(...args),patience,onPatience=()=>{}}={}) {
+  const usual=usualWait();
+  return (url,options,slot=0)=>new Promise((resolve,reject)=>{
+    const started=performance.now(), tries=[], outer=options.signal;
+    let open=0, settled=false, timer;
+    const stop=()=>tries.forEach(c=>c.abort());
+    const settle=(fn,value)=>{
+      settled=true;
+      clearTimeout(timer);
+      fn(value);
+    };
+    const start=k=>{
+      const c=new AbortController();
+      tries.push(c);
+      open++;
+      load(url.replace(mirrors[0],mirrors[k%mirrors.length]),{...options,signal:c.signal}).then(response=>{
+        if (settled) return;
+        usual.add(performance.now()-started);
+        // Keep the winner abortable: its body is still arriving.
+        for (const other of tries) if (other!==c) other.abort();
+        settle(resolve,response);
+      },error=>{ if (--open===0 && !settled) settle(reject,error); });
+    };
+    if (outer?.aborted) { reject(new DOMException('Run replaced.','AbortError')); return; }
+    outer?.addEventListener('abort',stop,{once:true});
+    const ms=patience ? patience() : usual.limit();
+    onPatience(ms);
+    timer=setTimeout(()=>{ if (!settled) start(slot+2); },ms);
+    start(slot);
+  });
 }
 
 export function check(signal) {
@@ -81,13 +132,13 @@ export async function latestStart(cycle,available,now=utcNow()) {
 }
 
 export class Archive {
-  constructor({cache,transform,request=(...args)=>globalThis.fetch(...args),queue=new Queue(),onCrops,onWarning=()=>{}}) {
+  constructor({cache,transform,request=mirrored(),queue=new Queue(),onCrops,onWarning=()=>{}}) {
     Object.assign(this,{cache,transform,request,queue,onCrops,onWarning});
     this.incomplete=new Map();
   }
 
   get(url,signal,max) {
-    return this.queue.schedule(async()=>{
+    return this.queue.schedule(async slot=>{
       for (let attempt=0;attempt<3;attempt++) {
         check(signal);
         const controller=new AbortController(), stop=()=>controller.abort();
@@ -95,7 +146,7 @@ export class Archive {
         signal?.addEventListener('abort',stop,{once:true});
         try {
           const r=await this.request(url,{signal:controller.signal,mode:'cors',credentials:'omit',
-            redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'});
+            redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'},slot+attempt);
           if (r.status===404) return null;
           if (!r.ok) throw Error('HTTP '+r.status);
           return await readBody(r,max);

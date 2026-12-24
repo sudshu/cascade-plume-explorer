@@ -12,7 +12,7 @@ Created by Sudhanshu Pandey, Jet Propulsion Laboratory, California Institute of 
 2. **Watch it spread.** CascadeNet, a neural network trained on 3 km simulations from WRF-Chem, a physics-based atmospheric model, maps the plume hour by hour using NOAA's HRRR weather.
 3. **Check it against physics.** Compare shows the emulator beside the full WRF-Chem simulation for three 72-hour test periods.
 
-Everything runs in your browser. The page downloads only the HRRR weather it needs, straight from NOAA's public archive on AWS (about 1 MB per hour of weather), and runs the model on your device. Source locations are never sent to a server. The first visit downloads about 60 MB, including the 35 MB model.
+Everything runs in your browser. The page downloads only the HRRR weather it needs, straight from NOAA's public archive on AWS (about 1 MB per hour of weather), and runs the model on your device. Source locations are never sent to a server. The first visit downloads about 20 MB, including the 18 MB model. Browsers without a suitable GPU download about 60 MB.
 
 ## Limits
 
@@ -34,4 +34,4 @@ Then open http://localhost:8090/. Offline use needs `localhost` or HTTPS.
 - Emissions for the basin CO map: EDGAR v8.1 (European Commission, Joint Research Centre), 2022, CC BY 4.0.
 - Maps: USGS The National Map, Natural Earth, and NASA GIBS imagery.
 - Place names: USGS GNIS and Natural Earth. Site coordinates from Wikipedia, Global Energy Monitor, California Beaches and Mapcarta (© OpenStreetMap contributors and GeoNames).
-- Model runtime: ONNX Runtime Web.
+- Model runtime: our own WebGPU engine, or ONNX Runtime Web in browsers without a suitable GPU.

@@ -11,8 +11,9 @@ import {loadBasin} from './basin.mjs';
 
 const iso=h=>new Date(h*HOUR).toISOString();
 let data,grid,model,transform,cache,archive,controlled;
-let current,seq=0,modelPromise,background,dispatch=Promise.resolve();
-let modelBytes,reportModel=()=>{};
+let current,seq=0,modelPromise,background,active=0;
+let reportModel=()=>{};
+const files={},queue=[];
 const offline=()=>navigator.onLine===false;
 export const busy=()=>!!background || !!current?.running;
 export const canKeep=()=>!!current?.complete;
@@ -77,18 +78,13 @@ export function sourceAt(grid,domain,hgt,{lat,lon}) {
   return {index,j,i,lat:grid.lat[index],lon:grid.lon[index],tested:lattice||basin};
 }
 
-const defaultPredictions=engine=>engine.label==='WebGPU' ? 2 : 1;
-
 // One promise for background preparation, overlapping runs and subsequent runs.
 // Keep the downloaded bytes available if only runtime initialization failed.
 export function prepareModel() {
   modelPromise??=(async()=>{
-    const engine=new Engine(model,controlled);
-    modelBytes??=await loadFile('assets/spatial_fp32.onnx',(_,loaded,total)=>
-      reportModel({stage:'download',loaded,total}));
-    reportModel({stage:'runtime'});
-    await engine.open(modelBytes);
-    reportModel({stage:'ready',predictions:defaultPredictions(engine)});
+    const engine=new Engine(model,controlled,undefined,{hgt:transform.hgt,files,report:reportModel});
+    await engine.open();
+    reportModel({stage:'ready',predictions:engine.defaultPredictions});
     return engine;
   })().catch(e=>{
     modelPromise=null;
@@ -98,39 +94,70 @@ export function prepareModel() {
   return modelPromise;
 }
 
-function enqueue(job) {
-  const done=dispatch.then(job);
-  dispatch=done.catch(()=>{});
-  return done;
+// The model weights and scratch belong to the shared session. Two result slots
+// permit overlap on the dedicated engine. ORT and its WASM worker stay serial.
+function drain() {
+  while (queue.length && active<(queue[0].engine.backend?.runScene ? 2 : 1)) {
+    const {job,resolve,reject}=queue.shift();
+    active++;
+    Promise.resolve().then(job).then(resolve,reject).finally(()=>{
+      active--;
+      drain();
+    });
+  }
 }
 
-async function predict(state,t,assemble,predictions,signal) {
-  function checkpoint() {
-    check(state.controller.signal);
-    check(signal);
-  }
-  let inputs,assembly;
-  let {y,ms}=await enqueue(()=>{
-    checkpoint();
-    const start=performance.now();
-    inputs=assemble(t);
-    assembly=performance.now()-start;
-    return state.engine.run(inputs);
+function enqueue(engine,priority,job) {
+  return new Promise((resolve,reject)=>{
+    const item={engine,job,resolve,reject};
+    if (priority) queue.unshift(item);
+    else queue.push(item);
+    drain();
   });
-  checkpoint();
-  if (predictions===2) {
-    // Enqueue only after the first pass so a pending drag preview goes first.
-    const turned=await enqueue(()=>{
+}
+
+async function predict(state,t,predictions,previewSource,previewSignal) {
+  const {engine,context}=state, signal=state.controller.signal;
+  const priority=previewSource!=null;
+  const source=previewSource ?? state.source.index;
+  const options={average:predictions===2,signal,previewSignal};
+  function checkpoint() {
+    check(signal);
+    check(previewSignal);
+  }
+  let result;
+  if (engine.backend?.runScene || engine.changing) {
+    result=await enqueue(engine,priority,()=>{
       checkpoint();
-      const start=performance.now();
-      const rotated=turnInputs(model,inputs);
-      assembly+=performance.now()-start;
-      return state.engine.run(rotated);
+      return engine.runScene({hour:t,weather:context.weather,source},options);
     });
     checkpoint();
-    averageInPlace(y,turned.y);
-    ms+=turned.ms;
   }
+  if (!result) {
+    let inputs,assembly=0;
+    const pass=turn=>enqueue(engine,priority,()=>{
+      checkpoint();
+      const start=performance.now();
+      if (turn) inputs=turnInputs(model,inputs);
+      else {
+        const assemble=priority ? assembler(model,transform,context.weather,source) :
+          (state.assemble??=assembler(model,transform,context.weather,source));
+        inputs=assemble(t);
+      }
+      assembly+=performance.now()-start;
+      return engine.run(inputs,options);
+    });
+    result=await pass(false);
+    checkpoint();
+    if (predictions===2) {
+      const turned=await pass(true);
+      checkpoint();
+      averageInPlace(result.y,turned.y);
+      result.ms+=turned.ms;
+    }
+    result.assembly=assembly;
+  }
+  const {y,ms,assembly}=result;
   const [u,v,psfc]=state.context.weather.get(t);
   const {cycle,cutoff}=state.context.run;
   const forecast=cycle!=null && t>cutoff;
@@ -158,11 +185,12 @@ export function validate(scenario,now=Date.now()) {
 
 export function cancel() {
   current?.controller.abort();
+  current?.engine?.releaseWeather();
   current=null;
 }
 
 export function submit(scenario,onStart,onProgress,onFrame,onError) {
-  current?.controller.abort();
+  cancel();
   const controller=new AbortController(), {signal}=controller;
   const state=current={id:++seq,controller,running:true,frames:[],scenario};
   const started=performance.now();
@@ -201,29 +229,42 @@ export function submit(scenario,onStart,onProgress,onFrame,onError) {
     });
     progress(run.cycle==null?'loading':'checking');
     const times=frameHours(run);
+    const ready=[], pending=[];
+    function lookAhead(k) {
+      for (let i=k;i<times.length && times[i]<=times[k]+12;i++) {
+        // Catch immediately, surface errors in frame order, even when downloads race.
+        ready[i]??=ctx.frame(times[i]).catch(error=>error);
+      }
+    }
     const loadFirst=async()=>{
       const plan=await ctx.prepare();
       progress('plan',plan);
-      await ctx.frame(times[0]);
+      ready[0]=ctx.frame(times[0]);
+      await ready[0];
+      check(signal);
+      lookAhead(0);
     };
-    // Load the model while the first 15 analyses are in flight. From then
-    // on, keep a small ordered queue so the network can work during inference.
     [state.engine]=await Promise.all([prepareModel(),loadFirst()]);
     check(signal);
-    state.predictions??=defaultPredictions(state.engine);
-    const assemble=assembler(model,transform,ctx.weather,state.source.index);
-    const ready=[];
-    for (const [k,t] of times.entries()) {
-      if (k) {
-        const failure=await ready[k];
-        if (failure) throw failure;
-      }
+    if (state.engine.changing) await state.engine.changing;
+    check(signal);
+    state.engine.beginRun();
+    state.predictions??=state.engine.defaultPredictions;
+    async function compute(i) {
+      const failure=await ready[i];
+      if (failure) throw failure;
       progress('predicting');
-      const pending=predict(state,t,assemble,state.predictions);
-      for (let i=k+1;i<=Math.min(times.length-1,k+5);i++) {
-        ready[i]??=ctx.frame(times[i]).catch(error=>error);
+      return predict(state,times[i],state.predictions);
+    }
+    for (let k=0;k<times.length;k++) {
+      check(signal);
+      lookAhead(k);
+      const depth=state.engine.backend?.runScene ? 2 : 1;
+      for (let i=k;i<Math.min(times.length,k+depth);i++) {
+        pending[i]??=compute(i).then(frame=>({frame}),error=>({error}));
       }
-      const frame=await pending;
+      const {frame,error}=await pending[k];
+      if (error) throw error;
       check(signal);
       state.frames.push(frame);
       onFrame(frame,k);
@@ -238,7 +279,8 @@ export function submit(scenario,onStart,onProgress,onFrame,onError) {
     if (signal.aborted) return;
     state.running=false;
     controller.abort();
-    if (state.engine && !state.engine.backend) modelPromise=null;
+    state.engine?.releaseWeather();
+    if (state.engine && !state.engine.backend && !state.engine.changing) modelPromise=null;
     onError(error.message || String(error));
   });
 }
@@ -248,7 +290,7 @@ export function preview(point,time,id,signal) {
   if (!state?.engine || state.id!==id || !state.frames.some(f=>f.time===time))
     throw Error('Choose a ready frame.');
   const source=sourceAt(grid,data.domain,transform.hgt,point);
-  return predict(state,time/HOUR,assembler(model,transform,state.context.weather,source.index),1,signal);
+  return predict(state,time/HOUR,1,source.index,signal);
 }
 
 export function frameStats(frame) {
@@ -271,7 +313,7 @@ export function debug(release) {
       const {saved,...settings}=scenario;
       const {type,rate}=release();
       return {...settings,predictions:current.predictions,type,rate_t_h:rate,source:{...source},row:source.j,col:source.i,
-        cadence:'train2h',device:engine?.label,frames:frames.length,
+        cadence:'train2h',device:engine?.label,engine:engine?.kind,frames:frames.length,
         analysis_through:context.run.cutoff==null?null:iso(context.run.cutoff),
         filled_utc:[...context.filled.keys()].map(iso),
         brackets_utc:Object.fromEntries([...context.filled].map(([t,pair])=>[iso(t),pair.map(iso)]))};

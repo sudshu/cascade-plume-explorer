@@ -343,7 +343,9 @@
     <p>The orange line under the timeline marks frames driven by forecast weather. The lead time counts hours since HRRR issued that forecast. Purple marks flag frames whose 28-hour histories use a filled analysis. Each missing analysis needs a published hour on both sides within two hours. The app interpolates linearly between them.</p>
     <h3>In this browser</h3>
     <p>The three CO cases load precomputed fields. For single sources, the browser downloads weather tiles for the whole Southern California grid and computes the plume locally. Changing the source does not send its coordinates to a model server.</p>
-    <p>External requests go to <b>hrrrzarr.s3.amazonaws.com</b> for HRRR, <b>cdn.jsdelivr.net</b> for ONNX Runtime Web, <b>basemap.nationalmap.gov</b> for USGS maps and imagery, and <b>gibs.earthdata.nasa.gov</b> for NASA imagery. Natural Earth and terrain ship with the site. This app uses no analytics, cookies or trackers.</p>
+    <p>On supported devices, our WebGPU engine downloads 17.7 MB of model weights and prepares the weather on the GPU. Each engine must reproduce a built-in test plume before use. If needed, the browser downloads the 35.4 MB model and 22.3 MB of ONNX Runtime Web files for WebGPU or WASM.</p>
+    <p>Weather tiles come from one public archive under four names. These are <b>hrrrzarr.s3.amazonaws.com</b>, <b>hrrrzarr.s3.us-west-1.amazonaws.com</b>, <b>s3.us-west-1.amazonaws.com/hrrrzarr</b> and <b>hrrrzarr.s3.dualstack.us-west-1.amazonaws.com</b>.</p>
+    <p>The ONNX fallback uses <b>cdn.jsdelivr.net</b>. USGS maps and imagery use <b>basemap.nationalmap.gov</b> and NASA imagery uses <b>gibs.earthdata.nasa.gov</b>. Natural Earth and terrain ship with the site. This app uses no analytics, cookies or trackers.</p>
     <p id="runtimeInfo" class="subtle"></p>
     <p>Place search works offline. Names come from USGS GNIS and Natural Earth. Site coordinates come from Wikipedia, Global Energy Monitor, California Beaches and Mapcarta (© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> and GeoNames). Some venues share a complex. Selecting a source or pin uses the nearest 3 km cell.</p>
     <p id="performance"></p>
@@ -366,7 +368,7 @@
       <h3>App files</h3>
       <p id="shellStatus"></p>
       <button id="save" class="primary">Save for offline use</button>
-      <p>About 60 MB for the model, runtime and maps, plus up to 26 MB for the CO cases. Save point-source weather separately below.</p>
+      <p>About 47 MB with our GPU engine or 87 MB with ONNX, including the maps and three CO cases. Save point-source weather separately below.</p>
       <button id="saveCases" class="secondary">Save Compare cases · 70 MB</button>
     </section>
     <div id="storageNote" role="status"></div>

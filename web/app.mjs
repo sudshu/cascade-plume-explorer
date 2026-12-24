@@ -664,7 +664,7 @@ async function initialize() {
   document.querySelectorAll('i[data-icon]').forEach(i => { i.innerHTML = icon(i.dataset.icon); });
   const isolation=await prepareIsolation(message=>console.info(message));
   if (isolation.reloading) return;
-  $('runtimeInfo').textContent='ONNX Runtime Web 1.22.0 · '+(globalThis.crossOriginIsolated?'Cross-origin isolated':'No cross-origin isolation')+
+  $('runtimeInfo').textContent='Fallback runtime version 1.22.0 · '+(globalThis.crossOriginIsolated?'Cross-origin isolated':'No cross-origin isolation')+
     ' · WASM thread limit '+threadCount(new URLSearchParams(location.search).get('threads')==='1'?1:8)+'.';
   window.plumeDebug=api.debug(()=>explorer?.release || release);
   const [{info:metadata,grid},terrain]=await Promise.all([

@@ -7,11 +7,11 @@ import {byId as $} from './view.mjs';
 
 export class StoragePanel {
   constructor(controlled,weather,replay) {
-    this.offline=new Offline(controlled,weather.info.basin);
+    this.offline=new Offline(controlled,weather.info.basin,api.prepareModel);
     this.weather=weather;
     this.replay=replay;
     this.pending=false;
-    $('save').onclick=()=>this.action('Saving the app, model and runtime…',()=>this.offline.save());
+    $('save').onclick=()=>this.action('Saving the app and model…',()=>this.offline.save());
     $('saveCases').onclick=()=>this.action('Saving three comparison cases…',()=>this.offline.save(true));
     $('keep').onclick=()=>this.action('Verifying the weather for this run…',async()=>{
       await api.keep();
